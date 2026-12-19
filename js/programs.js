@@ -5,7 +5,7 @@ const SETTINGS_KEY = 'trainer-home.settings.v1';
 
 // valeurs possibles des curseurs de l'éditeur
 export const RANGE = {
-  erg: { min: 50, max: 600, step: 5 },
+  erg: { min: 50, max: 1500, step: 5 },   // D500 : 1500 W max
   slope: { min: -10, max: 15, step: 1 },
 };
 // durées proposées par le curseur (en secondes)

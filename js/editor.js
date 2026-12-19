@@ -40,7 +40,7 @@ function stepHTML(s, i, n) {
         <button data-act="del" aria-label="Supprimer l'étape" ${n === 1 ? 'disabled' : ''}>✕</button>
       </div>
     </div>
-    <div class="slider-row"><span data-lbl="value">${valueLabel(s)}</span><output data-out="value">${valueText(s)}</output></div>
+    <div class="slider-row"><span data-lbl="value">${valueLabel(s)}</span><span class="fine"><button data-act="dec" aria-label="Diminuer">−</button><output data-out="value">${valueText(s)}</output><button data-act="inc" aria-label="Augmenter">+</button></span></div>
     <input type="range" class="${s.mode}" data-field="value" min="${r.min}" max="${r.max}" step="${r.step}" value="${s.value}" aria-label="Valeur de l'étape ${i + 1}">
     <div class="slider-row"><span>Durée</span><output data-out="duration">${formatDuration(s.duration)}</output></div>
     <input type="range" class="${s.mode}" data-field="duration" min="0" max="${DURATIONS.length - 1}" step="1" value="${nearestDuration(s.duration)}" aria-label="Durée de l'étape ${i + 1}">
@@ -104,6 +104,19 @@ $('ed-steps').addEventListener('click', (e) => {
     case 'down': [steps[i + 1], steps[i]] = [steps[i], steps[i + 1]]; break;
     case 'dup': steps.splice(i + 1, 0, { ...steps[i] }); break;
     case 'del': if (steps.length > 1) steps.splice(i, 1); break;
+    case 'dec':
+    case 'inc': {
+      const r = RANGE[steps[i].mode];
+      const v = steps[i].value + (btn.dataset.act === 'inc' ? r.step : -r.step);
+      steps[i].value = Math.min(r.max, Math.max(r.min, v));
+      const card = btn.closest('.step-card');
+      const input = card.querySelector('input[data-field=value]');
+      input.value = steps[i].value; setFill(input);
+      card.querySelector('[data-out=value]').innerHTML = valueText(steps[i]);
+      card.querySelector('[data-lbl=value]').innerHTML = valueLabel(steps[i]);
+      renderPreview();
+      return;
+    }
   }
   renderSteps();
 });

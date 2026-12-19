@@ -13,7 +13,7 @@ const fr2 = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFr
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const STEPS = { erg: 10, slope: 5 };
-const LIMITS = { erg: [50, 1000], slope: [-10, 15] };
+const LIMITS = { erg: [50, 1500], slope: [-10, 15] }; // limites du D500
 const LAST_KEY = 'trainer-home.last.v1';
 
 const state = {
@@ -485,4 +485,4 @@ setFill($('sim-cadence'));
 setStatus('off', 'Déconnecté');
 renderHome();
 renderTarget();
-log('Application chargée (v0.3.2).');
+log('Application chargée (v0.3.3).');
