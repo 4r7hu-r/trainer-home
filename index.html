@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d0f12">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Trainer">
+  <title>Trainer home</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><img src="icons/icon.svg" alt="" width="24" height="24">Trainer home</div>
+    <div class="status" id="status" data-kind="off"><span class="dot"></span><span id="status-text">Déconnecté</span></div>
+  </header>
+
+  <main>
+    <section id="connect-screen" class="connect">
+      <h1>Prêt à rouler&nbsp;?</h1>
+      <p class="lead">Allume le home trainer, pédale quelques tours pour le réveiller, puis connecte-toi.</p>
+      <button id="btn-connect" class="btn primary">Connecter le home trainer</button>
+      <button id="btn-sim" class="btn ghost">Essayer en simulation</button>
+      <p class="hint" id="bt-hint"></p>
+
+      <details class="advanced">
+        <summary>Options avancées</summary>
+        <label class="check"><input type="checkbox" id="opt-all"> Afficher tous les appareils Bluetooth <span>(si le trainer n'apparaît pas dans la liste)</span></label>
+        <label class="check"><input type="checkbox" id="opt-raw"> Journaliser les trames brutes</label>
+      </details>
+    </section>
+
+    <section id="ride-screen" class="ride" hidden>
+      <div class="power-block">
+        <div class="label">Puissance</div>
+        <div class="power"><span id="m-power">0</span><small>W</small></div>
+      </div>
+
+      <div class="metrics">
+        <div class="metric"><div class="label">Cadence</div><div class="value"><span id="m-cadence">0</span><small>rpm</small></div></div>
+        <div class="metric"><div class="label">Vitesse</div><div class="value"><span id="m-speed">0,0</span><small>km/h</small></div></div>
+        <div class="metric"><div class="label">Temps</div><div class="value"><span id="m-time">0:00</span></div></div>
+        <div class="metric"><div class="label">Distance</div><div class="value"><span id="m-distance">0,00</span><small>km</small></div></div>
+        <div class="metric"><div class="label">Moyenne</div><div class="value"><span id="m-avg">0</span><small>W</small></div></div>
+        <div class="metric"><div class="label">Max</div><div class="value"><span id="m-max">0</span><small>W</small></div></div>
+      </div>
+
+      <canvas id="chart" aria-label="Puissance des 3 dernières minutes"></canvas>
+
+      <div class="control">
+        <div class="modes" role="tablist">
+          <button class="mode" role="tab" data-mode="erg" aria-selected="true">ERG</button>
+          <button class="mode" role="tab" data-mode="slope" aria-selected="false">Pente</button>
+        </div>
+        <div class="target">
+          <button id="btn-minus" class="step" aria-label="Diminuer">−</button>
+          <div class="target-display">
+            <div class="label" id="target-label">Puissance cible</div>
+            <div class="target-value"><span id="target-value">150</span><small id="target-unit">W</small></div>
+          </div>
+          <button id="btn-plus" class="step" aria-label="Augmenter">+</button>
+        </div>
+      </div>
+
+      <div id="sim-panel" class="sim-panel" hidden>
+        <label for="sim-cadence">Simulation · cadence <strong id="sim-cadence-value">88</strong> rpm</label>
+        <input type="range" id="sim-cadence" min="0" max="120" value="88">
+      </div>
+
+      <button id="btn-stop" class="btn ghost danger">Terminer la séance</button>
+    </section>
+
+    <details class="logbox">
+      <summary>Journal Bluetooth</summary>
+      <pre id="log"></pre>
+    </details>
+  </main>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>
