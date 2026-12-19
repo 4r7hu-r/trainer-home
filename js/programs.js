@@ -95,12 +95,12 @@ export function profileSVG(program, { progress = null, height = 48 } = {}) {
 
 // Zones de puissance (modèle de Coggan) par rapport à la FTP
 const ZONES = [
-  [0.55, 'Z1', 'Récupération', '#7d8b99'],
-  [0.75, 'Z2', 'Endurance', '#4aa3ff'],
-  [0.90, 'Z3', 'Tempo', '#3ccf7a'],
+  [0.55, 'Z1', 'Récupération', '#8a8f98'],
+  [0.75, 'Z2', 'Endurance', '#6366f1'],
+  [0.90, 'Z3', 'Tempo', '#27a644'],
   [1.05, 'Z4', 'Seuil', '#f5c938'],
   [1.20, 'Z5', 'VO2 max', '#ff8a1a'],
-  [Infinity, 'Z6', 'Anaérobie', '#ff4d5e'],
+  [Infinity, 'Z6', 'Anaérobie', '#eb5757'],
 ];
 export function zoneOf(power, ftp) {
   const r = power / (ftp || 200);

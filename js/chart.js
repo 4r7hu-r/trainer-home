@@ -34,7 +34,8 @@ export class PowerChart {
     ctx.clearRect(0, 0, w, h);
     const css = getComputedStyle(document.documentElement);
     const grid = css.getPropertyValue('--line').trim();
-    const accent = css.getPropertyValue('--accent').trim();
+    const accent = css.getPropertyValue('--chart-line').trim();
+    const targetColor = css.getPropertyValue('--accent').trim();
     const muted = css.getPropertyValue('--muted').trim();
 
     const peak = points.reduce((m, p) => Math.max(m, p.power, p.target ?? 0), 0);
@@ -45,7 +46,7 @@ export class PowerChart {
     ctx.lineWidth = 1;
     ctx.strokeStyle = grid;
     ctx.fillStyle = muted;
-    ctx.font = '11px system-ui, sans-serif';
+    ctx.font = '11px ui-monospace, Menlo, monospace';
     for (let v = 100; v < top; v += 100) {
       ctx.beginPath(); ctx.moveTo(0, Math.round(y(v)) + 0.5); ctx.lineTo(w, Math.round(y(v)) + 0.5); ctx.stroke();
       ctx.fillText(`${v}`, 4, y(v) - 3);
@@ -57,13 +58,13 @@ export class PowerChart {
     ctx.beginPath();
     points.forEach((p, i) => (i ? ctx.lineTo(x(i + offset), y(p.power)) : ctx.moveTo(x(i + offset), y(p.power))));
     ctx.lineTo(x(points.length - 1 + offset), h); ctx.lineTo(x(offset), h); ctx.closePath();
-    ctx.globalAlpha = 0.18; ctx.fillStyle = accent; ctx.fill(); ctx.globalAlpha = 1;
+    ctx.globalAlpha = 0.08; ctx.fillStyle = accent; ctx.fill(); ctx.globalAlpha = 1;
     ctx.beginPath();
     points.forEach((p, i) => (i ? ctx.lineTo(x(i + offset), y(p.power)) : ctx.moveTo(x(i + offset), y(p.power))));
-    ctx.strokeStyle = accent; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke();
+    ctx.strokeStyle = accent; ctx.lineWidth = 1.5; ctx.lineJoin = 'round'; ctx.stroke();
 
     // consigne ERG en pointillés
-    ctx.setLineDash([5, 5]); ctx.strokeStyle = muted; ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 4]); ctx.strokeStyle = targetColor; ctx.lineWidth = 1.5;
     ctx.beginPath();
     let drawing = false;
     points.forEach((p, i) => {

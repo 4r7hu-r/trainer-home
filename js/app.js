@@ -456,4 +456,4 @@ setFill($('sim-cadence'));
 setStatus('off', 'Déconnecté');
 renderHome();
 renderTarget();
-log('Application chargée (v0.2).');
+log('Application chargée (v0.3).');
