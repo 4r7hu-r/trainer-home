@@ -422,6 +422,35 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && state.trainer) requestWakeLock();
 });
 
+// ---------- mise à jour forcée ----------
+// Retélécharge chaque fichier sans passer par le cache, puis recharge la page.
+const APP_FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/style.css', 'fonts/inter-var.woff2',
+  'js/app.js', 'js/ftms.js', 'js/simulator.js', 'js/chart.js', 'js/programs.js', 'js/editor.js'];
+async function forceUpdate() {
+  if (state.trainer && !confirm('La mise à jour va couper la séance en cours. Continuer ?')) return;
+  const btn = $('btn-update');
+  btn.classList.add('spin');
+  btn.disabled = true;
+  const urls = new Set(APP_FILES);
+  document.querySelectorAll('link[rel=stylesheet], script[src]').forEach((el) => urls.add(el.getAttribute('href') || el.getAttribute('src')));
+  try {
+    if ('caches' in window) for (const k of await caches.keys()) await caches.delete(k);
+    const regs = await navigator.serviceWorker?.getRegistrations?.();
+    for (const r of regs || []) await r.unregister();
+    await Promise.all([...urls].map((u) => fetch(u, { cache: 'reload' }).catch(() => {})));
+  } catch { /* on recharge quand même */ }
+  try { sessionStorage.setItem('trainer-home.updated', '1'); } catch { /* rien */ }
+  location.replace(`${location.pathname}?maj=${Date.now()}`);
+}
+$('btn-update').addEventListener('click', forceUpdate);
+try {
+  if (sessionStorage.getItem('trainer-home.updated')) {
+    sessionStorage.removeItem('trainer-home.updated');
+    history.replaceState(null, '', location.pathname);
+    setTimeout(() => toast(`Application à jour (${document.querySelector('.version').textContent.replace('Trainer home ', '')})`), 300);
+  }
+} catch { /* rien */ }
+
 // ---------- interface ----------
 $('btn-connect').addEventListener('click', () => start(false));
 $('btn-sim').addEventListener('click', () => start(true));
@@ -456,4 +485,4 @@ setFill($('sim-cadence'));
 setStatus('off', 'Déconnecté');
 renderHome();
 renderTarget();
-log('Application chargée (v0.3).');
+log('Application chargée (v0.3.2).');
