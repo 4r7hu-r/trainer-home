@@ -1,13 +1,20 @@
 import { FtmsTrainer } from './ftms.js';
 import { SimulatedTrainer } from './simulator.js';
 import { PowerChart } from './chart.js';
+import {
+  loadPrograms, savePrograms, newProgram, loadSettings, saveSettings,
+  profileSVG, totalDuration, formatDuration, formatLong, describeStep, zoneOf,
+} from './programs.js';
+import { openEditor, setFill } from './editor.js';
 
 const $ = (id) => document.getElementById(id);
 const fr1 = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const fr2 = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-const STEPS = { erg: 10, slope: 0.5 };
+const STEPS = { erg: 10, slope: 5 };
 const LIMITS = { erg: [50, 1000], slope: [-10, 15] };
+const LAST_KEY = 'trainer-home.last.v1';
 
 const state = {
   trainer: null,
@@ -18,11 +25,15 @@ const state = {
   session: null,
   wakeLock: null,
   reconnectTries: 0,
+  programs: loadPrograms(),
+  settings: loadSettings(),
+  selected: null,   // id du programme choisi à l'accueil (null = séance libre)
+  run: null,        // programme en cours
 };
 
 const chart = new PowerChart($('chart'));
 
-// ---------- journal ----------
+// ---------- journal / messages ----------
 const logLines = [];
 function log(msg) {
   const t = new Date().toLocaleTimeString('fr-FR');
@@ -46,12 +57,113 @@ function setStatus(kind, text) {
   $('status-text').textContent = text;
 }
 
+function show(screen) {
+  for (const id of ['home-screen', 'editor-screen', 'ride-screen']) $(id).hidden = id !== screen;
+  window.scrollTo(0, 0);
+}
+
+// ---------- bips (changement d'étape) ----------
+let audio;
+function unlockAudio() {
+  try {
+    audio ??= new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') audio.resume();
+  } catch { /* pas de son */ }
+}
+function beep(freq = 880, dur = 0.12) {
+  if (!audio) return;
+  try {
+    const o = audio.createOscillator();
+    const g = audio.createGain();
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(0.25, audio.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + dur);
+    o.connect(g).connect(audio.destination);
+    o.start(); o.stop(audio.currentTime + dur);
+  } catch { /* ignore */ }
+}
+
+// ---------- accueil : liste des séances ----------
+function pickHTML(p, { editable }) {
+  const n = p.steps.length;
+  return `<button class="pick" role="radio" data-id="${p.id}" aria-checked="${state.selected === p.id}">
+      <div><div class="pick-title">${esc(p.name)}</div>
+      <div class="pick-meta">${formatLong(totalDuration(p))} · ${n} étape${n > 1 ? 's' : ''}</div></div>
+      ${editable ? `<span class="pick-edit" data-edit="${p.id}">Modifier</span>` : ''}
+      ${profileSVG(p, { height: 30 })}
+    </button>`;
+}
+
+function renderHome() {
+  const free = `<button class="pick free" role="radio" data-id="" aria-checked="${state.selected === null}">
+      <div><div class="pick-title">Séance libre</div>
+      <div class="pick-meta">Tu règles les watts ou la pente à la volée</div></div>
+      <span class="pick-icon">🚴</span>
+    </button>`;
+  $('pick-list').innerHTML = free + state.programs.map((p) => pickHTML(p, { editable: true })).join('');
+  $('opt-ftp').value = state.settings.ftp;
+  renderLastSession();
+}
+
+function renderLastSession() {
+  let last = null;
+  try { last = JSON.parse(localStorage.getItem(LAST_KEY)); } catch { /* rien */ }
+  const el = $('last-session');
+  if (!last) { el.hidden = true; return; }
+  const date = new Date(last.date).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  el.innerHTML = `<div class="label">Dernière séance · ${date}</div>
+    <div><strong>${formatDuration(last.moving)}</strong><span>durée</span></div>
+    <div><strong>${fr1.format(last.distance / 1000)} km</strong><span>distance</span></div>
+    <div><strong>${last.avg} W</strong><span>moyenne</span></div>`;
+  el.hidden = false;
+}
+
+$('pick-list').addEventListener('click', (e) => {
+  const edit = e.target.closest('[data-edit]');
+  if (edit) {
+    e.stopPropagation();
+    const p = state.programs.find((x) => x.id === edit.dataset.edit);
+    if (p) editProgram(p, false);
+    return;
+  }
+  const pick = e.target.closest('.pick');
+  if (!pick) return;
+  state.selected = pick.dataset.id || null;
+  $('pick-list').querySelectorAll('.pick').forEach((b) => b.setAttribute('aria-checked', b === pick));
+});
+
+// ---------- éditeur ----------
+function editProgram(program, isNew) {
+  openEditor(program, {
+    isNew,
+    ftp: state.settings.ftp,
+    onSave(p) {
+      const i = state.programs.findIndex((x) => x.id === p.id);
+      if (i >= 0) state.programs[i] = p; else state.programs.push(p);
+      if (!savePrograms(state.programs)) toast("Impossible d'enregistrer sur cet appareil");
+      state.selected = p.id;
+      renderHome(); show('home-screen');
+      toast('Programme enregistré');
+    },
+    onDelete(p) {
+      state.programs = state.programs.filter((x) => x.id !== p.id);
+      savePrograms(state.programs);
+      if (state.selected === p.id) state.selected = null;
+      renderHome(); show('home-screen');
+    },
+    onClose() { show('home-screen'); },
+  });
+  show('editor-screen');
+}
+$('btn-new-program').addEventListener('click', () => editProgram(newProgram(), true));
+
 // ---------- connexion ----------
 function newSession() {
   return { start: Date.now(), moving: 0, distance: 0, energy: 0, max: 0 };
 }
 
 async function start(simulated) {
+  unlockAudio();
   const handlers = { onData, onLog: log, onDisconnect };
   const trainer = simulated
     ? new SimulatedTrainer(handlers)
@@ -65,7 +177,7 @@ async function start(simulated) {
   } catch (err) {
     $('btn-connect').disabled = $('btn-sim').disabled = false;
     setStatus('off', 'Déconnecté');
-    if (err.name === 'NotFoundError') return; // l'utilisateur a fermé la liste
+    if (err.name === 'NotFoundError') return; // liste fermée par l'utilisateur
     log(`Erreur : ${err.message}`);
     toast(err.message);
     return;
@@ -77,21 +189,31 @@ async function start(simulated) {
   chart.clear();
   setStatus('on', trainer.name);
   $('sim-panel').hidden = !simulated;
-  $('connect-screen').hidden = true;
-  $('ride-screen').hidden = false;
+  show('ride-screen');
   requestWakeLock();
-  renderTarget();
-  sendTarget(true);
+
+  const program = state.programs.find((p) => p.id === state.selected);
+  if (program) startProgram(program);
+  else { renderTarget(); sendTarget(true); renderRun(); }
 }
 
 function stop() {
+  saveLastSession();
+  state.run = null;
   state.trainer?.disconnect();
   state.trainer = null;
   releaseWakeLock();
-  $('ride-screen').hidden = true;
-  $('connect-screen').hidden = false;
+  show('home-screen');
+  renderHome();
   $('btn-connect').disabled = $('btn-sim').disabled = false;
   setStatus('off', 'Déconnecté');
+}
+
+function saveLastSession() {
+  const s = state.session;
+  if (!s || s.moving < 60) return;
+  const last = { date: Date.now(), moving: s.moving, distance: s.distance, avg: Math.round(s.energy / s.moving), max: s.max };
+  try { localStorage.setItem(LAST_KEY, JSON.stringify(last)); } catch { /* rien */ }
 }
 
 async function onDisconnect({ expected }) {
@@ -118,6 +240,95 @@ async function onDisconnect({ expected }) {
   }
 }
 
+// ---------- programme en cours ----------
+function startProgram(program) {
+  state.run = { program, i: 0, left: program.steps[0].duration, elapsed: 0, paused: false, total: totalDuration(program) };
+  applyStep();
+  toast(`C'est parti : ${program.name}`);
+}
+
+function applyStep() {
+  const { program, i } = state.run;
+  const s = program.steps[i];
+  state.mode = s.mode;
+  state.target[s.mode] = s.value;
+  renderTarget();
+  sendTarget(true);
+  renderRun();
+}
+
+function nextStep() {
+  const r = state.run;
+  r.elapsed += r.left;
+  r.i++;
+  if (r.i >= r.program.steps.length) {
+    beep(660, 0.15); setTimeout(() => beep(880, 0.15), 180); setTimeout(() => beep(1100, 0.3), 360);
+    toast('Programme terminé, bravo ! Tu peux continuer en séance libre.');
+    state.run = null;
+    renderRun();
+    return;
+  }
+  r.left = r.program.steps[r.i].duration;
+  beep(1100, 0.3);
+  applyStep();
+}
+
+function tickProgram() {
+  const r = state.run;
+  if (!r || r.paused) return;
+  r.left--;
+  r.elapsed++;
+  if (r.left > 0 && r.left <= 3) beep(880, 0.08);
+  if (r.left <= 0) nextStep(); else renderRun();
+}
+
+function renderRun() {
+  const r = state.run;
+  $('run-card').hidden = !r;
+  $('btn-program').hidden = !!r;
+  if (!r) return;
+  const steps = r.program.steps;
+  const s = steps[r.i];
+  const next = steps[r.i + 1];
+  $('run-name').textContent = r.program.name;
+  $('run-step').textContent = `Étape ${r.i + 1}/${steps.length} · ${describeStep(s)}`;
+  $('run-left').textContent = formatDuration(Math.max(0, r.left));
+  $('run-left').parentElement.classList.toggle('soon', r.left <= 10);
+  $('run-next-text').textContent = next ? `${describeStep(next)} · ${formatDuration(next.duration)}` : 'Fin';
+  $('run-elapsed').textContent = formatDuration(r.elapsed);
+  $('run-total').textContent = formatDuration(r.total);
+  $('run-profile').innerHTML = profileSVG(r.program, { progress: Math.min(1, r.elapsed / r.total), height: 40 });
+  $('run-pause').setAttribute('aria-pressed', r.paused);
+  $('run-pause').textContent = r.paused ? '▶' : '❚❚';
+}
+
+$('run-pause').addEventListener('click', () => {
+  if (!state.run) return;
+  state.run.paused = !state.run.paused;
+  toast(state.run.paused ? 'Programme en pause (la consigne reste active)' : 'Programme relancé');
+  renderRun();
+});
+$('run-next').addEventListener('click', () => { if (state.run) nextStep(); });
+$('run-quit').addEventListener('click', () => {
+  if (state.run && confirm('Quitter le programme et continuer en séance libre ?')) { state.run = null; renderRun(); }
+});
+
+// feuille « Lancer un programme »
+$('btn-program').addEventListener('click', () => {
+  $('dlg-list').innerHTML = state.programs.length
+    ? state.programs.map((p) => pickHTML(p, { editable: false })).join('')
+    : '<p class="lead">Aucun programme. Crée-en un depuis l\'accueil.</p>';
+  $('program-dialog').showModal();
+});
+$('dlg-close').addEventListener('click', () => $('program-dialog').close());
+$('dlg-list').addEventListener('click', (e) => {
+  const pick = e.target.closest('.pick');
+  const p = pick && state.programs.find((x) => x.id === pick.dataset.id);
+  if (!p) return;
+  $('program-dialog').close();
+  startProgram(p);
+});
+
 // ---------- données ----------
 function onData(d) {
   Object.assign(state.live, d);
@@ -126,7 +337,7 @@ function onData(d) {
   renderLive();
 }
 
-// Une fois par seconde : chronomètre, distance, moyenne, graphique.
+// Une fois par seconde : chronomètre, distance, moyenne, graphique, programme.
 setInterval(() => {
   const s = state.session;
   if (!state.trainer || !s) return;
@@ -137,35 +348,39 @@ setInterval(() => {
     s.distance += (speed || 0) / 3.6;
     s.energy += power || 0;
     s.max = Math.max(s.max, power || 0);
+    tickProgram(); // le programme s'arrête tout seul quand tu ne pédales plus
   }
   chart.push(power || 0, state.mode === 'erg' ? state.target.erg : null);
-  $('m-time').textContent = formatTime(s.moving);
+  $('m-time').textContent = formatDuration(s.moving);
   $('m-distance').textContent = fr2.format(s.distance / 1000);
   $('m-avg').textContent = s.moving ? Math.round(s.energy / s.moving) : 0;
   $('m-max').textContent = s.max;
-  $('m-time').closest('.metric').classList.toggle('paused', !moving);
+  $('metric-time').classList.toggle('paused', !moving);
 }, 1000);
 
 function renderLive() {
   const { power, cadence, speed } = state.live;
-  $('m-power').textContent = Math.round(power || 0);
+  const p = Math.round(power || 0);
+  $('m-power').textContent = p;
   $('m-cadence').textContent = Math.round(cadence || 0);
   $('m-speed').textContent = fr1.format(speed || 0);
-}
-
-function formatTime(sec) {
-  const h = Math.floor(sec / 3600);
-  const m = Math.floor((sec % 3600) / 60);
-  const s = sec % 60;
-  return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
+  const z = zoneOf(p, state.settings.ftp);
+  document.documentElement.style.setProperty('--zone', z.color);
+  $('zone').textContent = `${z.id} · ${z.name}`;
+  $('zone-fill').style.width = `${Math.min(100, (p / (state.settings.ftp * 1.5)) * 100)}%`;
 }
 
 // ---------- consigne ----------
 function renderTarget() {
+  const erg = state.mode === 'erg';
   const v = state.target[state.mode];
-  $('target-value').textContent = state.mode === 'erg' ? v : fr1.format(v);
-  $('target-unit').textContent = state.mode === 'erg' ? 'W' : '%';
-  $('target-label').textContent = state.mode === 'erg' ? 'Puissance cible' : 'Pente simulée';
+  $('target-value').textContent = erg ? v : fr1.format(v).replace(',0', '').replace('-', '−');
+  $('target-unit').textContent = erg ? 'W' : '%';
+  $('target-label').textContent = erg ? 'Puissance cible' : 'Pente simulée';
+  $('target-hint').textContent = erg
+    ? `± ${STEPS.erg} W · ${Math.round((v / state.settings.ftp) * 100)} % FTP`
+    : `± ${STEPS.slope} %`;
+  document.querySelector('.control').classList.toggle('slope', !erg);
   document.querySelectorAll('.mode').forEach((b) => b.setAttribute('aria-selected', b.dataset.mode === state.mode));
 }
 
@@ -187,10 +402,13 @@ function sendTarget(now = false) {
   if (now) run(); else sendTimer = setTimeout(run, 350);
 }
 
+// Les boutons calent la valeur sur le multiple du pas suivant (ex. pente 3 % → + → 5 %)
 function step(dir) {
   const [min, max] = LIMITS[state.mode];
-  const v = state.target[state.mode] + dir * STEPS[state.mode];
-  state.target[state.mode] = Math.min(max, Math.max(min, Math.round(v * 10) / 10));
+  const inc = STEPS[state.mode];
+  const cur = state.target[state.mode];
+  const v = dir > 0 ? Math.floor(cur / inc + 1e-9) * inc + inc : Math.ceil(cur / inc - 1e-9) * inc - inc;
+  state.target[state.mode] = Math.min(max, Math.max(min, v));
   renderTarget();
   sendTarget();
 }
@@ -221,13 +439,21 @@ document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', ()
 $('sim-cadence').addEventListener('input', (e) => {
   const v = Number(e.target.value);
   $('sim-cadence-value').textContent = v;
+  setFill(e.target);
   if (state.trainer?.isSimulation) state.trainer.cadenceGoal = v;
 });
 $('opt-raw').addEventListener('change', (e) => { if (state.trainer) state.trainer.logRaw = e.target.checked; });
+$('opt-ftp').addEventListener('change', (e) => {
+  const v = Math.round(Number(e.target.value));
+  if (v >= 80 && v <= 500) { state.settings.ftp = v; saveSettings(state.settings); }
+  else e.target.value = state.settings.ftp;
+});
 
 if (!FtmsTrainer.isSupported()) {
   $('bt-hint').textContent = "Ce navigateur ne gère pas le Bluetooth. Sur iPhone, ouvre cette page dans l'app Bluefy. Sur ordinateur, utilise Chrome ou Edge. Le mode simulation fonctionne partout.";
 }
+setFill($('sim-cadence'));
 setStatus('off', 'Déconnecté');
+renderHome();
 renderTarget();
-log('Application chargée.');
+log('Application chargée (v0.2).');

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0d0f12">
+  <meta name="theme-color" content="#0b0d10">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Trainer">
@@ -11,75 +11,159 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
-  <link rel="stylesheet" href="css/style.css">
-  <script type="module" src="js/app.js"></script>
+  <link rel="stylesheet" href="css/style.css?v=0.2">
+  <script type="module" src="js/app.js?v=0.2"></script>
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><img src="icons/icon.svg" alt="" width="24" height="24">Trainer home</div>
+    <div class="brand"><img src="icons/icon.svg" alt="" width="26" height="26"><span>Trainer home</span></div>
     <div class="status" id="status" data-kind="off"><span class="dot"></span><span id="status-text">Déconnecté</span></div>
   </header>
 
   <main>
-    <section id="connect-screen" class="connect">
-      <h1>Prêt à rouler&nbsp;?</h1>
-      <p class="lead">Allume le home trainer, pédale quelques tours pour le réveiller, puis connecte-toi.</p>
-      <button id="btn-connect" class="btn primary">Connecter le home trainer</button>
-      <button id="btn-sim" class="btn ghost">Essayer en simulation</button>
-      <p class="hint" id="bt-hint"></p>
+    <!-- ================= ACCUEIL ================= -->
+    <section id="home-screen" class="screen">
+      <div class="intro">
+        <h1>Prêt à rouler&nbsp;?</h1>
+        <p class="lead">Choisis ta séance, allume le home trainer et pédale quelques tours pour le réveiller.</p>
+      </div>
+
+      <div id="last-session" class="card last" hidden></div>
+
+      <div class="section-head">
+        <h2>Ta séance</h2>
+        <button id="btn-new-program" class="link">+ Nouveau programme</button>
+      </div>
+      <div id="pick-list" class="pick-list" role="radiogroup" aria-label="Choix de la séance"></div>
+
+      <div class="cta">
+        <button id="btn-connect" class="btn primary">Connecter le home trainer</button>
+        <button id="btn-sim" class="btn ghost">Essayer en simulation</button>
+        <p class="hint" id="bt-hint"></p>
+      </div>
 
       <details class="advanced">
-        <summary>Options avancées</summary>
+        <summary>Réglages</summary>
+        <label class="field">
+          <span>FTP <em>(puissance seuil, sert aux zones de couleur)</em></span>
+          <span class="input-unit"><input type="number" id="opt-ftp" inputmode="numeric" min="80" max="500" step="5" value="200"> W</span>
+        </label>
         <label class="check"><input type="checkbox" id="opt-all"> Afficher tous les appareils Bluetooth <span>(si le trainer n'apparaît pas dans la liste)</span></label>
         <label class="check"><input type="checkbox" id="opt-raw"> Journaliser les trames brutes</label>
       </details>
     </section>
 
-    <section id="ride-screen" class="ride" hidden>
-      <div class="power-block">
-        <div class="label">Puissance</div>
-        <div class="power"><span id="m-power">0</span><small>W</small></div>
+    <!-- ================= ÉDITEUR ================= -->
+    <section id="editor-screen" class="screen" hidden>
+      <div class="editor-top">
+        <button id="ed-back" class="link back">‹ Retour</button>
+        <button id="ed-save" class="btn primary compact">Enregistrer</button>
+      </div>
+      <input id="ed-name" class="name-input" type="text" maxlength="40" aria-label="Nom du programme">
+      <div class="card preview">
+        <div id="ed-profile"></div>
+        <div class="preview-meta">
+          <span><strong id="ed-total">0 min</strong> au total</span>
+          <span id="ed-count">0 étape</span>
+        </div>
+      </div>
+      <div id="ed-steps" class="steps"></div>
+      <div class="add-row">
+        <button class="btn ghost" data-add="erg">+ Étape en watts</button>
+        <button class="btn ghost" data-add="slope">+ Étape en pente</button>
+      </div>
+      <button id="ed-delete" class="btn ghost danger">Supprimer ce programme</button>
+    </section>
+
+    <!-- ================= SÉANCE ================= -->
+    <section id="ride-screen" class="screen ride" hidden>
+      <div id="run-card" class="card run" hidden>
+        <div class="run-head">
+          <div>
+            <div class="label" id="run-name">Programme</div>
+            <div class="run-step" id="run-step">Étape 1/1</div>
+          </div>
+          <div class="run-actions">
+            <button id="run-pause" class="icon-btn" aria-label="Mettre le programme en pause">❚❚</button>
+            <button id="run-next" class="icon-btn" aria-label="Étape suivante">⏭</button>
+            <button id="run-quit" class="icon-btn" aria-label="Quitter le programme">✕</button>
+          </div>
+        </div>
+        <div class="run-main">
+          <div class="run-left"><span id="run-left">0:00</span><small>restant</small></div>
+          <div class="run-next-info">Ensuite<br><strong id="run-next-text">—</strong></div>
+        </div>
+        <div id="run-profile"></div>
+        <div class="run-foot"><span id="run-elapsed">0:00</span><span id="run-total">0:00</span></div>
       </div>
 
-      <div class="metrics">
+      <div class="card hero" id="hero">
+        <div class="hero-top">
+          <span class="label">Puissance</span>
+          <span class="zone" id="zone">Z1 · Récupération</span>
+        </div>
+        <div class="power"><span id="m-power">0</span><small>W</small></div>
+        <div class="zone-bar"><span id="zone-fill"></span></div>
+      </div>
+
+      <div class="card duo">
         <div class="metric"><div class="label">Cadence</div><div class="value"><span id="m-cadence">0</span><small>rpm</small></div></div>
         <div class="metric"><div class="label">Vitesse</div><div class="value"><span id="m-speed">0,0</span><small>km/h</small></div></div>
-        <div class="metric"><div class="label">Temps</div><div class="value"><span id="m-time">0:00</span></div></div>
+      </div>
+
+      <div class="card quad">
+        <div class="metric" id="metric-time"><div class="label">Temps</div><div class="value"><span id="m-time">0:00</span></div></div>
         <div class="metric"><div class="label">Distance</div><div class="value"><span id="m-distance">0,00</span><small>km</small></div></div>
         <div class="metric"><div class="label">Moyenne</div><div class="value"><span id="m-avg">0</span><small>W</small></div></div>
         <div class="metric"><div class="label">Max</div><div class="value"><span id="m-max">0</span><small>W</small></div></div>
       </div>
 
-      <canvas id="chart" aria-label="Puissance des 3 dernières minutes"></canvas>
-
-      <div class="control">
-        <div class="modes" role="tablist">
-          <button class="mode" role="tab" data-mode="erg" aria-selected="true">ERG</button>
+      <div class="card control">
+        <div class="seg" role="tablist">
+          <button class="mode" role="tab" data-mode="erg" aria-selected="true">ERG · watts</button>
           <button class="mode" role="tab" data-mode="slope" aria-selected="false">Pente</button>
         </div>
         <div class="target">
-          <button id="btn-minus" class="step" aria-label="Diminuer">−</button>
+          <button id="btn-minus" class="step-btn" aria-label="Diminuer">−</button>
           <div class="target-display">
             <div class="label" id="target-label">Puissance cible</div>
             <div class="target-value"><span id="target-value">150</span><small id="target-unit">W</small></div>
+            <div class="target-hint" id="target-hint">± 10 W</div>
           </div>
-          <button id="btn-plus" class="step" aria-label="Augmenter">+</button>
+          <button id="btn-plus" class="step-btn" aria-label="Augmenter">+</button>
         </div>
       </div>
 
-      <div id="sim-panel" class="sim-panel" hidden>
+      <div class="card chart-card">
+        <div class="label">Puissance · 3 dernières minutes</div>
+        <canvas id="chart" aria-label="Puissance des 3 dernières minutes"></canvas>
+      </div>
+
+      <div id="sim-panel" class="card sim-panel" hidden>
         <label for="sim-cadence">Simulation · cadence <strong id="sim-cadence-value">88</strong> rpm</label>
         <input type="range" id="sim-cadence" min="0" max="120" value="88">
       </div>
 
-      <button id="btn-stop" class="btn ghost danger">Terminer la séance</button>
+      <div class="ride-actions">
+        <button id="btn-program" class="btn ghost">Lancer un programme</button>
+        <button id="btn-stop" class="btn ghost danger">Terminer</button>
+      </div>
     </section>
 
     <details class="logbox">
       <summary>Journal Bluetooth</summary>
       <pre id="log"></pre>
     </details>
+    <p class="version">Trainer home v0.2</p>
   </main>
+
+  <dialog id="program-dialog" class="sheet">
+    <div class="sheet-head">
+      <h2>Lancer un programme</h2>
+      <button class="link" id="dlg-close">Fermer</button>
+    </div>
+    <div id="dlg-list" class="pick-list"></div>
+  </dialog>
 
   <div id="toast" class="toast" role="status" hidden></div>
 </body>
